@@ -52,17 +52,27 @@ export class GTExApiClient {
       }
     });
 
-    // Add response interceptor for error handling
+    // Handlers distinguish failed requests from successful, empty result sets.
     this.axiosInstance.interceptors.response.use(
-      (response) => response,
-      (error: AxiosError) => {
-        const errorData: GTExApiResponse<any> = {
-          error: this.formatError(error),
-          status: error.response?.status
-        };
-        return Promise.resolve({ data: errorData });
-      }
+      response => {
+        const path = response.config.url?.split('?')[0];
+        const body = response.data;
+        if (!body || typeof body !== 'object' || body.error) throw new Error('Invalid GTEx response');
+        if (path === '/metadata/dataset') {
+          if (!Array.isArray(body)) throw new Error('Invalid GTEx dataset list');
+        } else if (path !== '/' && path !== '/association/dyneqtl' && path !== '/biobank/sample') {
+          if (!Array.isArray(body.data)) throw new Error('Invalid GTEx paged response');
+        }
+        return response;
+      },
     );
+  }
+
+  private failure(error: unknown) {
+    if (axios.isAxiosError(error)) {
+      return { error: this.formatError(error), status: error.response?.status };
+    }
+    return { error: error instanceof Error ? error.message : 'GTEx request failed' };
   }
 
   /**
@@ -121,7 +131,7 @@ export class GTExApiClient {
       const response = await this.axiosInstance.get('/');
       return { data: response.data };
     } catch (error) {
-      return error as GTExApiResponse<ServiceInfo>;
+      return this.failure(error);
     }
   }
 
@@ -137,7 +147,7 @@ export class GTExApiClient {
       const response = await this.axiosInstance.get(`/metadata/dataset?${queryParams}`);
       return { data: response.data };
     } catch (error) {
-      return error as GTExApiResponse<DatasetInfo[]>;
+      return this.failure(error);
     }
   }
 
@@ -161,7 +171,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Gene[]>;
+      return this.failure(error);
     }
   }
 
@@ -187,7 +197,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Gene[]>;
+      return this.failure(error);
     }
   }
 
@@ -213,7 +223,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Transcript[]>;
+      return this.failure(error);
     }
   }
 
@@ -243,7 +253,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Gene[]>;
+      return this.failure(error);
     }
   }
 
@@ -267,7 +277,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Variant[]>;
+      return this.failure(error);
     }
   }
 
@@ -292,7 +302,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<GeneExpression[]>;
+      return this.failure(error);
     }
   }
 
@@ -318,7 +328,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<MedianGeneExpression[]>;
+      return this.failure(error);
     }
   }
 
@@ -344,7 +354,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<MedianTranscriptExpression[]>;
+      return this.failure(error);
     }
   }
 
@@ -371,7 +381,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<TopExpressedGene[]>;
+      return this.failure(error);
     }
   }
 
@@ -395,7 +405,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<ExpressionPCA[]>;
+      return this.failure(error);
     }
   }
 
@@ -423,7 +433,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<SingleNucleusGeneExpression[]>;
+      return this.failure(error);
     }
   }
 
@@ -447,7 +457,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<SingleNucleusSummary[]>;
+      return this.failure(error);
     }
   }
 
@@ -470,7 +480,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<EQTLGene[]>;
+      return this.failure(error);
     }
   }
 
@@ -493,7 +503,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<SingleTissueEQTL[]>;
+      return this.failure(error);
     }
   }
 
@@ -519,7 +529,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<MultiTissueEQTL[]>;
+      return this.failure(error);
     }
   }
 
@@ -537,7 +547,7 @@ export class GTExApiClient {
       const response = await this.axiosInstance.get(`/association/dyneqtl?${queryParams}`);
       return { data: response.data };
     } catch (error) {
-      return error as GTExApiResponse<DynamicEQTLResult>;
+      return this.failure(error);
     }
   }
 
@@ -546,14 +556,16 @@ export class GTExApiClient {
    */
   async getSQTLGenes(
     tissueSiteDetailIds?: string[],
-    datasetId: string = 'gtex_v8'
+    datasetId: string = 'gtex_v8',
+    page = 0,
+    itemsPerPage = 250
   ): Promise<GTExApiResponse<SQTLGene[]>> {
     try {
       const queryParams = this.buildQueryParams({
         tissueSiteDetailId: tissueSiteDetailIds,
         datasetId,
-        page: 0,
-        itemsPerPage: 250
+        page,
+        itemsPerPage
       });
       const response = await this.axiosInstance.get(`/association/sgene?${queryParams}`);
       return { 
@@ -561,7 +573,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<SQTLGene[]>;
+      return this.failure(error);
     }
   }
 
@@ -589,7 +601,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<FineMapping[]>;
+      return this.failure(error);
     }
   }
 
@@ -611,7 +623,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<TissueSiteDetail[]>;
+      return this.failure(error);
     }
   }
 
@@ -638,7 +650,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Sample[]>;
+      return this.failure(error);
     }
   }
 
@@ -668,7 +680,7 @@ export class GTExApiClient {
         paging_info: response.data.paging_info
       };
     } catch (error) {
-      return error as GTExApiResponse<Subject[]>;
+      return this.failure(error);
     }
   }
 
@@ -695,7 +707,7 @@ export class GTExApiClient {
       const response = await this.axiosInstance.get(`/biobank/sample?${queryParams}`);
       return { data: response.data.sample };
     } catch (error) {
-      return error as GTExApiResponse<BiobankSample[]>;
+      return this.failure(error);
     }
   }
 }

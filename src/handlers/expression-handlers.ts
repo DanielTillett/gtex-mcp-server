@@ -4,7 +4,6 @@
  */
 
 import { GTExApiClient } from '../utils/api-client.js';
-import { GTEX_TISSUES } from '../types/gtex-types.js';
 
 export class ExpressionHandlers {
   private apiClient: GTExApiClient;

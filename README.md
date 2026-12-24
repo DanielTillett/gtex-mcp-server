@@ -1,7 +1,7 @@
 ![Logo](logo.png)
 # Unofficial GTEx Portal MCP Server
 
-A comprehensive Model Context Protocol (MCP) server providing access to the GTEx (Genotype-Tissue Expression) Portal API. This server enables AI assistants to query and analyze genomics data from the GTEx project through **25 specialized tools** across three categories.
+A comprehensive Model Context Protocol (MCP) server providing access to the GTEx (Genotype-Tissue Expression) Portal API. This server enables AI assistants to query and analyze genomics data from the GTEx project through **23 tools** across three categories.
 
 **Developed by [Augmented Nature](https://augmentednature.ai)**
 
@@ -11,9 +11,9 @@ The GTEx Portal contains gene expression and regulatory data from 54 non-disease
 
 - **Expression Analysis**: Gene expression patterns and tissue specificity (7 tools)
 - **Association Analysis**: eQTL/sQTL analysis and genetic associations (6 tools)
-- **Reference/Dataset**: Gene/variant lookups and metadata (12 tools)
+- **Reference/Dataset**: Gene/variant lookups and metadata (10 tools)
 
-## 🧬 Complete Tool Suite (25/25 Implemented)
+## 🧬 Available tools
 
 ### Expression Analysis Tools (7 tools)
 - `get_gene_expression` - Get gene expression data across tissues for specific genes
@@ -25,14 +25,14 @@ The GTEx Portal contains gene expression and regulatory data from 54 non-disease
 - `get_differential_expression` - Get differential gene expression between tissue groups
 
 ### Association Analysis Tools (6 tools)
-- `get_eqtl_genes` - Get genes with eQTL associations for genomic regions
+- `get_eqtl_genes` - List eQTL genes for a tissue
 - `get_single_tissue_eqtls` - Get single-tissue eQTL results for genes
-- `calculate_dynamic_eqtl` - Calculate dynamic eQTL effects across tissues
+- `calculate_dynamic_eqtl` - Calculate a dynamic eQTL for one tissue
 - `get_multi_tissue_eqtls` - Get multi-tissue eQTL meta-analysis results
-- `get_sqtl_results` - Get splicing QTL (sQTL) results for genes
-- `analyze_ld_structure` - Analyze linkage disequilibrium structure around variants
+- `get_sqtl_results` - List sQTL genes for a tissue
+- `analyze_ld_structure` - Summarise nearby variants without calculating linkage disequilibrium
 
-### Reference/Dataset Tools (12 tools)
+### Reference/Dataset Tools (10 tools)
 - `search_genes` - Search for genes by symbol, name, or description
 - `get_gene_info` - Get detailed information about specific genes
 - `get_variants` - Get genetic variants in genomic regions
@@ -43,15 +43,13 @@ The GTEx Portal contains gene expression and regulatory data from 54 non-disease
 - `validate_variant_id` - Validate variant identifiers and genomic coordinates
 - `get_dataset_info` - Get information about available GTEx datasets
 - `search_transcripts` - Search for gene transcripts and isoforms
-- `get_gene_ontology` - Get Gene Ontology annotations for genes
-- `convert_coordinates` - Convert between genomic coordinate systems (hg19/hg38)
 
 ## 🚀 Installation
 
 1. Clone or download the server files
 2. Install dependencies:
 ```bash
-cd gtex-server
+cd gtex-mcp-server
 npm install
 ```
 
@@ -114,17 +112,12 @@ Find tissue-specific genes in Brain_Cortex and compare with Muscle_Skeletal
 
 ### eQTL Analysis
 ```
-Find genes with eQTL associations in genomic region chr17:43000000-43200000
+List the first page of eQTL genes for Whole_Blood
 ```
 
 ### Expression Correlation
 ```
 Calculate expression correlation between BRCA1 and BRCA2 across tissues
-```
-
-### Coordinate Conversion
-```
-Convert genomic coordinates from hg38 to hg19: chr1:1500000
 ```
 
 ## 🔬 Scientific Applications
@@ -135,7 +128,6 @@ This server enables comprehensive genomics research including:
 - **Co-expression Analysis**: Find genes with correlated expression patterns
 - **eQTL Mapping**: Discover expression quantitative trait loci and regulatory variants  
 - **Comparative Genomics**: Compare expression across different tissue types
-- **Functional Annotation**: Link genes to biological processes via Gene Ontology
 - **Variant Analysis**: Explore genetic variation and its impact on gene expression
 
 ## 🗄️ API Data Source
@@ -159,7 +151,7 @@ This server connects to the GTEx Portal API v2:
 ### Genomic Coordinates
 - **Chromosome**: e.g., `chr17`, `chrX`, `chrY`
 - **Positions**: 1-based genomic coordinates
-- **Genome Build**: GRCh38/hg38 (with hg19 conversion available)
+- **Genome Build**: GRCh38/hg38
 
 ### Expression Values
 - **Units**: TPM (Transcripts Per Million)
@@ -187,9 +179,8 @@ gtex-server/
 │   └── handlers/
 │       ├── expression-handlers.ts    # 7 expression analysis tools
 │       ├── association-handlers.ts   # 6 eQTL/sQTL analysis tools  
-│       └── reference-handlers.ts     # 12 reference/lookup tools
+│       └── reference-handlers.ts     # 10 reference/lookup tools
 ├── build/                           # Compiled JavaScript output
-├── test-complete-server.js         # Comprehensive testing script
 ├── package.json                     # Dependencies and build scripts
 └── tsconfig.json                    # TypeScript configuration
 ```
@@ -205,14 +196,12 @@ npm run dev
 # Watch for changes during development
 npm run watch
 
-# Test all 25 tools
-node test-complete-server.js
 ```
 
 ### Technical Implementation
 
 - **Language**: TypeScript with ES modules
-- **Framework**: Model Context Protocol SDK v0.6.0
+- **Framework**: Model Context Protocol SDK v1
 - **Architecture**: Modular design with separate handler classes
 - **API Client**: Axios with comprehensive error handling
 - **Data Processing**: Statistical analysis and data formatting
@@ -226,14 +215,9 @@ node test-complete-server.js
 - [GTEx Consortium Nature Paper](https://www.nature.com/articles/s41588-017-0004-9) - Primary publication
 - [GTEx Analysis Methods](https://www.gtexportal.org/home/documentationPage#staticTextAnalysisMethods) - Statistical methods
 
-## 🎯 Status: Production Ready
+## Data limitations
 
-✅ **All 25 tools implemented and tested**  
-✅ **Complete TypeScript implementation**  
-✅ **Comprehensive error handling**  
-✅ **Live GTEx Portal API integration**  
-✅ **MCP 1.0 compliant**  
-✅ **Ready for genomics research**
+This release omits the earlier simulated Gene Ontology annotations and approximate coordinate offsets. Neither represented a database result. The nearby variant report describes distance and density only and does not calculate linkage disequilibrium.
 
 ## 📄 License
 
@@ -242,3 +226,7 @@ MIT License - Feel free to use, modify, and distribute for research and commerci
 ---
 
 *This server bridges the GTEx Portal's extensive genomics database with the Model Context Protocol, enabling powerful genomics analysis through AI assistants.*
+
+## Local checks
+
+Use Node.js 26 or later. Run `npm ci` and `npm test` to build the server and run offline tests over MCP stdio. Run `npm start` to start the server.

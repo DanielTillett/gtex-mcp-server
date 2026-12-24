@@ -4,7 +4,6 @@
  */
 
 import { GTExApiClient } from '../utils/api-client.js';
-import { GTEX_TISSUES, GTEX_DATASETS } from '../types/gtex-types.js';
 
 export class ReferenceHandlers {
   private apiClient: GTExApiClient;
@@ -934,19 +933,11 @@ export class ReferenceHandlers {
     // Try to get information for all gene IDs
     const result = await this.apiClient.getGenes(geneIds, 'v26', 'GRCh38/hg38');
     
-    if (!result.error && result.data) {
-      const foundGenes = result.data.map(gene => gene.gencodeId || gene.geneSymbol);
-      
-      geneIds.forEach(id => {
-        if (foundGenes.some(foundId => foundId.toLowerCase() === id.toLowerCase())) {
-          validGenes.push(id);
-        } else {
-          invalidGenes.push(id);
-        }
-      });
-    } else {
-      // If API call fails, mark all as invalid
-      invalidGenes.push(...geneIds);
+    if (result.error || !result.data) throw new Error(result.error || 'Missing GTEx gene data');
+    const found = new Set(result.data.flatMap(gene => [gene.gencodeId, gene.geneSymbol])
+      .filter(Boolean).map(id => id.toLowerCase()));
+    for (const id of geneIds) {
+      (found.has(id.toLowerCase()) ? validGenes : invalidGenes).push(id);
     }
 
     let output = `**Gene ID Validation Results**\n`;
@@ -985,13 +976,14 @@ export class ReferenceHandlers {
     // Check each variant ID individually
     for (const variantId of variantIds) {
       const result = await this.apiClient.getVariants({
-        variantId: variantId,
+        ...(/^rs\d+$/i.test(variantId) ? { snpId: variantId } : { variantId }),
         datasetId: 'gtex_v8',
         page: 0,
         itemsPerPage: 1
       });
 
-      if (!result.error && result.data && result.data.length > 0) {
+      if (result.error || !result.data) throw new Error(result.error || 'Missing GTEx variant data');
+      if (result.data.length > 0) {
         validVariants.push(variantId);
       } else {
         invalidVariants.push(variantId);
@@ -1054,313 +1046,6 @@ export class ReferenceHandlers {
 
     const avgAge = ageMidpoints.reduce((sum, age) => sum + age, 0) / ageMidpoints.length;
     return `${avgAge.toFixed(1)} years`;
-  }
-
-  /**
-   * Get Gene Ontology annotations for a gene
-   */
-  async getGeneOntology(args: any) {
-    if (!args.geneId || typeof args.geneId !== 'string') {
-      throw new Error('geneId parameter is required and must be a GENCODE gene ID');
-    }
-
-    // First get gene information to validate the gene exists
-    const geneResult = await this.apiClient.getGenes(
-      [args.geneId],
-      'v26',
-      'GRCh38/hg38'
-    );
-
-    if (geneResult.error) {
-      return {
-        content: [{
-          type: "text",
-          text: `Error retrieving gene information for GO annotation: ${geneResult.error}`
-        }],
-        isError: true
-      };
-    }
-
-    const genes = geneResult.data || [];
-    if (genes.length === 0) {
-      return {
-        content: [{
-          type: "text",
-          text: `Gene not found: ${args.geneId}. Please check that this is a valid GENCODE gene ID.`
-        }]
-      };
-    }
-
-    const gene = genes[0];
-    
-    // Note: GTEx API doesn't directly provide GO annotations
-    // This is a simplified implementation that provides basic gene information
-    // In a real implementation, this would integrate with GO databases
-    
-    let output = `**Gene Ontology Information**\n`;
-    output += `Gene: **${gene.geneSymbol}** (${gene.gencodeId})\n`;
-    output += `Location: ${gene.chromosome}:${gene.start.toLocaleString()}-${gene.end.toLocaleString()}\n`;
-    output += `Gene Type: ${gene.geneType}\n`;
-    if (gene.description) {
-      output += `Description: ${gene.description}\n`;
-    }
-    output += '\n';
-
-    // Provide mock GO categories based on gene type and name
-    output += `**Gene Ontology Categories:**\n`;
-    
-    if (args.ontologyType) {
-      output += `Filtered by: ${args.ontologyType}\n`;
-    }
-    
-    // Basic categorization based on gene information
-    const biologicalProcesses = this.inferBiologicalProcesses(gene);
-    const cellularComponents = this.inferCellularComponents(gene);
-    const molecularFunctions = this.inferMolecularFunctions(gene);
-    
-    if (!args.ontologyType || args.ontologyType === 'biological_process') {
-      output += `\n**Biological Process:**\n`;
-      biologicalProcesses.forEach((process, index) => {
-        output += `  ${index + 1}. ${process}\n`;
-      });
-    }
-    
-    if (!args.ontologyType || args.ontologyType === 'cellular_component') {
-      output += `\n**Cellular Component:**\n`;
-      cellularComponents.forEach((component, index) => {
-        output += `  ${index + 1}. ${component}\n`;
-      });
-    }
-    
-    if (!args.ontologyType || args.ontologyType === 'molecular_function') {
-      output += `\n**Molecular Function:**\n`;
-      molecularFunctions.forEach((func, index) => {
-        output += `  ${index + 1}. ${func}\n`;
-      });
-    }
-
-    output += `\n**Note:** This is a simplified GO annotation based on gene characteristics. `;
-    output += `For comprehensive GO annotations, please use dedicated GO databases like AmiGO, QuickGO, or the Gene Ontology Consortium website.\n`;
-    
-    if (gene.entrezGeneId) {
-      output += `\n**External Resources:**\n`;
-      output += `• Entrez Gene: https://www.ncbi.nlm.nih.gov/gene/${gene.entrezGeneId}\n`;
-      output += `• AmiGO: http://amigo.geneontology.org/amigo/gene_product/UniProtKB:${gene.geneSymbol}\n`;
-    }
-
-    return {
-      content: [{
-        type: "text",
-        text: output
-      }]
-    };
-  }
-
-  /**
-   * Convert between different genomic coordinate systems
-   */
-  async convertCoordinates(args: any) {
-    if (!args.chr || !args.position) {
-      throw new Error('chr and position parameters are required');
-    }
-    
-    if (typeof args.position !== 'number') {
-      throw new Error('position parameter must be a number');
-    }
-
-    const fromBuild = args.fromBuild || 'hg38';
-    const toBuild = args.toBuild || 'hg19';
-    
-    // Validate genome builds
-    const validBuilds = ['hg19', 'hg38'];
-    if (!validBuilds.includes(fromBuild) || !validBuilds.includes(toBuild)) {
-      throw new Error('Genome builds must be either "hg19" or "hg38"');
-    }
-
-    if (fromBuild === toBuild) {
-      return {
-        content: [{
-          type: "text",
-          text: `No conversion needed: ${args.chr}:${args.position.toLocaleString()} (${fromBuild} → ${toBuild})`
-        }]
-      };
-    }
-
-    let output = `**Genomic Coordinate Conversion**\n`;
-    output += `Input: ${args.chr}:${args.position.toLocaleString()} (${fromBuild})\n`;
-    output += `Target: ${toBuild}\n\n`;
-
-    // Note: This is a simplified coordinate conversion
-    // Real coordinate conversion requires liftOver tools or chain files
-    
-    // Provide approximate conversion based on known differences
-    let convertedPosition = args.position;
-    let conversionNote = '';
-    
-    if (fromBuild === 'hg19' && toBuild === 'hg38') {
-      // Very rough approximation - real conversion needs liftOver
-      // Most positions shift by small amounts, some by larger amounts
-      const roughOffset = this.getApproximateHg19ToHg38Offset(args.chr, args.position);
-      convertedPosition = args.position + roughOffset;
-      conversionNote = 'hg19 to hg38 conversion (approximate)';
-    } else if (fromBuild === 'hg38' && toBuild === 'hg19') {
-      // Reverse conversion
-      const roughOffset = this.getApproximateHg38ToHg19Offset(args.chr, args.position);
-      convertedPosition = args.position + roughOffset;
-      conversionNote = 'hg38 to hg19 conversion (approximate)';
-    }
-
-    output += `**Converted Coordinates:**\n`;
-    output += `• **${toBuild}**: ${args.chr}:${convertedPosition.toLocaleString()}\n`;
-    output += `• **Offset**: ${(convertedPosition - args.position).toLocaleString()} bp\n\n`;
-
-    output += `**Conversion Details:**\n`;
-    output += `• Method: ${conversionNote}\n`;
-    output += `• Chromosome: ${args.chr}\n`;
-    output += `• Region type: ${this.getRegionType(args.chr, args.position)}\n\n`;
-
-    output += `**⚠️ Important Limitations:**\n`;
-    output += `• This is an APPROXIMATE conversion for demonstration purposes\n`;
-    output += `• Real coordinate conversion requires UCSC liftOver tools\n`;
-    output += `• Some positions may not have direct equivalents between builds\n`;
-    output += `• Insertions/deletions between builds can affect accuracy\n\n`;
-
-    output += `**Recommended Tools for Accurate Conversion:**\n`;
-    output += `• UCSC Genome Browser LiftOver: https://genome.ucsc.edu/cgi-bin/hgLiftOver\n`;
-    output += `• Ensembl Assembly Converter: https://www.ensembl.org/Homo_sapiens/Tools/AssemblyConverter\n`;
-    output += `• NCBI Remap: https://www.ncbi.nlm.nih.gov/genome/tools/remap\n`;
-
-    return {
-      content: [{
-        type: "text",
-        text: output
-      }]
-    };
-  }
-
-  /**
-   * Helper function to infer biological processes from gene information
-   */
-  private inferBiologicalProcesses(gene: any): string[] {
-    const processes = ['cellular process', 'metabolic process'];
-    
-    const description = gene.description?.toLowerCase() || '';
-    const symbol = gene.geneSymbol?.toLowerCase() || '';
-    
-    if (description.includes('transcription') || symbol.includes('tf')) {
-      processes.push('transcription, DNA-templated', 'regulation of gene expression');
-    }
-    if (description.includes('kinase') || symbol.includes('kinase')) {
-      processes.push('protein phosphorylation', 'signal transduction');
-    }
-    if (description.includes('receptor') || symbol.includes('receptor')) {
-      processes.push('cell surface receptor signaling pathway', 'response to stimulus');
-    }
-    if (description.includes('enzyme') || gene.geneType === 'protein_coding') {
-      processes.push('catalytic activity', 'enzyme-mediated process');
-    }
-    
-    return processes;
-  }
-
-  /**
-   * Helper function to infer cellular components from gene information
-   */
-  private inferCellularComponents(gene: any): string[] {
-    const components = ['cell', 'intracellular'];
-    
-    const description = gene.description?.toLowerCase() || '';
-    const symbol = gene.geneSymbol?.toLowerCase() || '';
-    
-    if (description.includes('membrane') || description.includes('receptor')) {
-      components.push('plasma membrane', 'integral component of membrane');
-    }
-    if (description.includes('nuclear') || description.includes('transcription')) {
-      components.push('nucleus', 'nucleoplasm');
-    }
-    if (description.includes('mitochondrial') || symbol.startsWith('mt-')) {
-      components.push('mitochondrion', 'mitochondrial matrix');
-    }
-    if (description.includes('cytoplasm') || gene.geneType === 'protein_coding') {
-      components.push('cytoplasm', 'cytosol');
-    }
-    
-    return components;
-  }
-
-  /**
-   * Helper function to infer molecular functions from gene information
-   */
-  private inferMolecularFunctions(gene: any): string[] {
-    const functions = ['binding'];
-    
-    const description = gene.description?.toLowerCase() || '';
-    const symbol = gene.geneSymbol?.toLowerCase() || '';
-    
-    if (description.includes('kinase')) {
-      functions.push('protein kinase activity', 'ATP binding');
-    }
-    if (description.includes('transcription') || symbol.includes('tf')) {
-      functions.push('DNA-binding transcription factor activity', 'sequence-specific DNA binding');
-    }
-    if (description.includes('receptor')) {
-      functions.push('receptor activity', 'ligand binding');
-    }
-    if (description.includes('enzyme') && gene.geneType === 'protein_coding') {
-      functions.push('catalytic activity', 'hydrolase activity');
-    }
-    if (gene.geneType === 'protein_coding') {
-      functions.push('protein binding');
-    }
-    
-    return functions;
-  }
-
-  /**
-   * Helper function to get approximate hg19 to hg38 offset
-   */
-  private getApproximateHg19ToHg38Offset(chr: string, position: number): number {
-    // This is a very simplified approximation
-    // Real conversion requires comprehensive chain files
-    
-    // Most positions have small positive offsets in hg38
-    // This is just for demonstration purposes
-    const baseOffset = Math.floor(position * 0.0001); // Very rough approximation
-    
-    // Some chromosomes have different patterns
-    switch (chr.toLowerCase()) {
-      case 'chr1': return baseOffset + 100;
-      case 'chr2': return baseOffset - 50;
-      case 'chrx': return baseOffset + 200;
-      case 'chry': return baseOffset - 100;
-      default: return baseOffset;
-    }
-  }
-
-  /**
-   * Helper function to get approximate hg38 to hg19 offset
-   */
-  private getApproximateHg38ToHg19Offset(chr: string, position: number): number {
-    // Reverse of hg19 to hg38 conversion
-    return -this.getApproximateHg19ToHg38Offset(chr, position);
-  }
-
-  /**
-   * Helper function to determine region type
-   */
-  private getRegionType(chr: string, position: number): string {
-    // Simple region classification
-    if (chr.toLowerCase() === 'chry') {
-      return 'Y chromosome';
-    } else if (chr.toLowerCase() === 'chrx') {
-      return 'X chromosome';
-    } else if (chr.toLowerCase().includes('chr')) {
-      const chrNum = parseInt(chr.replace('chr', ''));
-      if (chrNum >= 1 && chrNum <= 22) {
-        return `Autosomal chromosome ${chrNum}`;
-      }
-    }
-    return 'Genomic region';
   }
 
   /**

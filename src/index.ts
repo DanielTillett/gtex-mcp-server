@@ -4,12 +4,14 @@
  * GTEx Portal MCP Server
  * 
  * Provides comprehensive access to GTEx (Genotype-Tissue Expression) genomics data
- * through 25 specialized tools across three categories:
+ * through 23 tools across three categories:
  * - Expression Analysis: Gene expression patterns and tissue specificity
  * - Association Analysis: eQTL/sQTL analysis and genetic associations
  * - Reference/Dataset: Gene/variant lookups and metadata
  */
 
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -21,7 +23,6 @@ import {
 import { ExpressionHandlers } from "./handlers/expression-handlers.js";
 import { AssociationHandlers } from "./handlers/association-handlers.js";
 import { ReferenceHandlers } from "./handlers/reference-handlers.js";
-import { GTExApiClient } from "./utils/api-client.js";
 
 /**
  * Create an MCP server for GTEx Portal API access
@@ -46,7 +47,7 @@ const referenceHandlers = new ReferenceHandlers();
 /**
  * Handler that lists all available GTEx tools
  */
-server.setRequestHandler(ListToolsRequestSchema, async () => {
+function listTools(): { tools: Tool[] } {
   return {
     tools: [
       // Expression Analysis Tools (7 tools)
@@ -103,18 +104,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description: "Filter out mitochondrial genes (default: true)",
               default: true
             },
-            sortBy: {
-              type: "string",
-              description: "Sort criteria (default: median)",
-              enum: ["median", "mean"],
-              default: "median"
-            },
-            sortDirection: {
-              type: "string",
-              description: "Sort direction (default: desc)",
-              enum: ["asc", "desc"], 
-              default: "desc"
-            },
             datasetId: {
               type: "string",
               description: "GTEx dataset ID (default: gtex_v8)",
@@ -133,12 +122,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             tissueSiteDetailId: {
               type: "string",
               description: "Tissue site detail ID (e.g., Muscle_Skeletal, Brain_Cortex)"
-            },
-            selectionCriteria: {
-              type: "string",
-              description: "Selection criteria for tissue specificity (default: highestInGroup)",
-              enum: ["highestInGroup", "aboveThreshold"],
-              default: "highestInGroup"
             },
             datasetId: {
               type: "string",
@@ -217,33 +200,23 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       // Association Analysis Tools (6 tools)  
       {
         name: "get_eqtl_genes",
-        description: "Get genes with eQTL associations for a genomic region",
+        description: "List eQTL genes for a tissue.",
         inputSchema: {
           type: "object",
           properties: {
-            chr: {
-              type: "string",
-              description: "Chromosome (e.g., chr1, chr2, chrX)"
-            },
-            start: {
-              type: "integer",
-              description: "Start position (1-based)"
-            },
-            end: {
-              type: "integer", 
-              description: "End position (1-based)"
-            },
             tissueSiteDetailId: {
               type: "string",
-              description: "Tissue site detail ID (optional, for tissue-specific results)"
+              description: "Tissue site detail ID"
             },
+            page: { type: "integer", minimum: 0, maximum: 1000000, default: 0 },
+            pageSize: { type: "integer", minimum: 1, maximum: 250, default: 250 },
             datasetId: {
               type: "string",
               description: "GTEx dataset ID (default: gtex_v8)",
               default: "gtex_v8"
             }
           },
-          required: ["chr", "start", "end"]
+          required: ["tissueSiteDetailId"]
         }
       },
       {
@@ -271,7 +244,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "calculate_dynamic_eqtl",
-        description: "Calculate dynamic eQTL effects across tissues",
+        description: "Calculate a dynamic eQTL for one tissue",
         inputSchema: {
           type: "object",
           properties: {
@@ -286,7 +259,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             tissueSiteDetailIds: {
               type: "array",
               items: { type: "string" },
-              description: "Array of tissue site detail IDs to compare"
+              minItems: 1,
+              maxItems: 1,
+              description: "One tissue site detail ID per request"
             },
             datasetId: {
               type: "string",
@@ -318,30 +293,28 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "get_sqtl_results",
-        description: "Get splicing QTL (sQTL) results for a gene",
+        description: "List sQTL genes for a tissue.",
         inputSchema: {
           type: "object",
           properties: {
-            gencodeId: {
-              type: "string",
-              description: "GENCODE gene ID (e.g., ENSG00000223972.5)"
-            },
             tissueSiteDetailId: {
               type: "string",
-              description: "Tissue site detail ID (optional, for tissue-specific results)"
+              description: "Tissue site detail ID"
             },
+            page: { type: "integer", minimum: 0, maximum: 1000000, default: 0 },
+            pageSize: { type: "integer", minimum: 1, maximum: 250, default: 250 },
             datasetId: {
               type: "string",
               description: "GTEx dataset ID (default: gtex_v8)",
               default: "gtex_v8"
             }
           },
-          required: ["gencodeId"]
+          required: ["tissueSiteDetailId"]
         }
       },
       {
         name: "analyze_ld_structure",
-        description: "Analyze linkage disequilibrium structure around eQTL variants",
+        description: "Summarise nearby variants on the first page. Does not calculate linkage disequilibrium.",
         inputSchema: {
           type: "object",
           properties: {
@@ -358,18 +331,12 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description: "Window size around position (default: 100000)",
               default: 100000
             },
-            population: {
-              type: "string",
-              description: "Population for LD analysis (default: EUR)", 
-              enum: ["EUR", "AFR", "AMR", "EAS", "SAS"],
-              default: "EUR"
-            }
           },
           required: ["chr", "position"]
         }
       },
 
-      // Reference/Dataset Tools (12 tools)
+      // Reference/Dataset Tools (10 tools)
       {
         name: "search_genes",
         description: "Search for genes by symbol, name, or description",
@@ -379,12 +346,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             query: {
               type: "string",
               description: "Search query (gene symbol, name, or description)"
-            },
-            species: {
-              type: "string", 
-              description: "Species (default: human)",
-              enum: ["human", "mouse"],
-              default: "human"
             },
             page: {
               type: "integer",
@@ -517,16 +478,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             variantId: {
               type: "string",
               description: "Variant ID to validate (rs number or variant ID)"
-            },
-            chr: {
-              type: "string",
-              description: "Chromosome (alternative validation method)"
-            },
-            position: {
-              type: "integer",
-              description: "Genomic position (alternative validation method)"
             }
-          }
+          },
+          required: ["variantId"]
         }
       },
       {
@@ -561,58 +515,16 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           required: ["gencodeId"]
         }
       },
-      {
-        name: "get_gene_ontology",
-        description: "Get Gene Ontology annotations for a gene",
-        inputSchema: {
-          type: "object",
-          properties: {
-            gencodeId: {
-              type: "string",
-              description: "GENCODE gene ID (e.g., ENSG00000223972.5)"
-            },
-            ontologyType: {
-              type: "string", 
-              description: "GO ontology type (optional)",
-              enum: ["biological_process", "cellular_component", "molecular_function"]
-            }
-          },
-          required: ["gencodeId"]
-        }
-      },
-      {
-        name: "convert_coordinates",
-        description: "Convert between different genomic coordinate systems",
-        inputSchema: {
-          type: "object",
-          properties: {
-            chr: {
-              type: "string",
-              description: "Chromosome (e.g., chr1, chr2, chrX)"
-            },
-            position: {
-              type: "integer",
-              description: "Genomic position to convert"
-            },
-            fromBuild: {
-              type: "string",
-              description: "Source genome build (default: hg38)",
-              enum: ["hg19", "hg38"],
-              default: "hg38"
-            },
-            toBuild: {
-              type: "string", 
-              description: "Target genome build (default: hg19)",
-              enum: ["hg19", "hg38"],
-              default: "hg19"
-            }
-          },
-          required: ["chr", "position"]
-        }
-      }
     ]
   };
-});
+}
+
+const catalog = listTools();
+server.setRequestHandler(ListToolsRequestSchema, async () => catalog);
+const ajv = new AjvJsonSchemaValidator();
+const validators = new Map(catalog.tools.map(tool => [
+  tool.name, ajv.getValidator({ ...tool.inputSchema, additionalProperties: false }),
+]));
 
 /**
  * Handler for tool calls - routes to appropriate handler based on tool name
@@ -621,6 +533,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   try {
+    const check = validators.get(name)?.(args ?? {});
+    if (check && !check.valid) throw new Error(check.errorMessage);
     // Expression Analysis Tools
     if (name === "get_gene_expression") {
       return await expressionHandlers.getGeneExpression({
@@ -644,13 +558,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === "get_tissue_specific_genes") {
       return await expressionHandlers.getTissueSpecificGenes({
         tissueId: args?.tissueSiteDetailId,
-        selectionCriteria: args?.selectionCriteria,
         datasetId: args?.datasetId
       });
     }
     if (name === "get_clustered_expression") {
       return await expressionHandlers.getClusteredExpression({
-        gencodeIds: args?.gencodeIds || [],
+        geneIds: args?.gencodeIds || [],
         datasetId: args?.datasetId
       });
     }
@@ -662,7 +575,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
     if (name === "get_differential_expression") {
       return await expressionHandlers.getDifferentialExpression({
-        gencodeId: args?.gencodeId,
+        geneId: args?.gencodeId,
         comparisonGroups: args?.comparisonGroups || [],
         datasetId: args?.datasetId
       });
@@ -672,6 +585,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === "get_eqtl_genes") {
       return await associationHandlers.getEQTLGenes({
         tissueIds: args?.tissueSiteDetailId ? [args.tissueSiteDetailId] : undefined,
+        page: args?.page,
+        itemsPerPage: args?.pageSize,
         datasetId: args?.datasetId
       });
     }
@@ -686,7 +601,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return await associationHandlers.calculateDynamicEQTL({
         geneId: args?.gencodeId,
         variantId: args?.snpId,
-        tissueId: Array.isArray(args?.tissueSiteDetailIds) && args.tissueSiteDetailIds.length > 0 ? args.tissueSiteDetailIds[0] : undefined,
+        tissueId: (args?.tissueSiteDetailIds as string[])[0],
         datasetId: args?.datasetId
       });
     }
@@ -699,6 +614,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (name === "get_sqtl_results") {
       return await associationHandlers.getSQTLGenes({
         tissueIds: args?.tissueSiteDetailId ? [args.tissueSiteDetailId] : undefined,
+        page: args?.page,
+        itemsPerPage: args?.pageSize,
         datasetId: args?.datasetId
       });
     }
@@ -707,7 +624,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         chr: args?.chr,
         position: args?.position,
         windowSize: args?.windowSize,
-        population: args?.population
       });
     }
 
@@ -725,6 +641,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       });
     }
     if (name === "get_variants") {
+      if (Number(args?.start) < 1 || Number(args?.end) < Number(args?.start)) {
+        throw new Error('Expected positive positions in ascending order');
+      }
       return await referenceHandlers.getVariants({
         chromosome: args?.chr,
         positions: args?.start && args?.end ? [args.start, args.end] : undefined,
@@ -755,6 +674,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       });
     }
     if (name === "validate_variant_id") {
+      if (!args?.variantId) throw new Error('variantId is required');
       return await referenceHandlers.validateIds({
         ids: [args?.variantId],
         type: 'variant'
@@ -770,25 +690,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         geneId: args?.gencodeId
       });
     }
-    if (name === "get_gene_ontology") {
-      return await referenceHandlers.getGeneOntology({
-        gencodeId: args?.gencodeId,
-        ontologyType: args?.ontologyType
-      });
-    }
-    if (name === "convert_coordinates") {
-      return await referenceHandlers.convertCoordinates({
-        chr: args?.chr,
-        position: args?.position,
-        fromBuild: args?.fromBuild,
-        toBuild: args?.toBuild
-      });
-    }
-
     throw new Error(`Unknown tool: ${name}`);
 
   } catch (error) {
-    console.error(`Error executing tool ${name}:`, error);
     return {
       content: [{
         type: "text",

@@ -321,9 +321,20 @@ export class AssociationHandlers {
       throw new Error('geneId, variantId, and tissueId parameters are all required');
     }
 
+    let variantId = args.variantId;
+    if (/^rs\d+$/i.test(variantId)) {
+      const result = await this.apiClient.getVariants({
+        snpId: variantId, datasetId: args.datasetId || 'gtex_v8', page: 0, itemsPerPage: 2
+      });
+      if (result.error) throw new Error(result.error);
+      if (result.data?.length !== 1 || !result.data[0].variantId) {
+        throw new Error('Provide a unique GTEx variant ID for this rs number');
+      }
+      variantId = result.data[0].variantId;
+    }
     const result = await this.apiClient.calculateDynamicEQTL({
       gencodeId: args.geneId,
-      variantId: args.variantId,
+      variantId,
       tissueSiteDetailId: args.tissueId,
       datasetId: args.datasetId || 'gtex_v8'
     });
@@ -410,7 +421,9 @@ export class AssociationHandlers {
   async getSQTLGenes(args: any) {
     const result = await this.apiClient.getSQTLGenes(
       args.tissueIds,
-      args.datasetId || 'gtex_v8'
+      args.datasetId || 'gtex_v8',
+      args.page,
+      args.itemsPerPage
     );
 
     if (result.error) {
@@ -613,7 +626,6 @@ export class AssociationHandlers {
     }
 
     const windowSize = args.windowSize || 100000;
-    const population = args.population || 'EUR';
     
     // For LD analysis, we need to get variants in the region first
     const variantResult = await this.apiClient.getVariants({
@@ -656,13 +668,16 @@ export class AssociationHandlers {
       }
     });
 
-    let output = `**Linkage Disequilibrium Structure Analysis**\n`;
+    let output = `**Nearby variants (no linkage disequilibrium calculated)**\n`;
     output += `Query Position: ${args.chr}:${args.position.toLocaleString()}\n`;
     output += `Analysis Window: ±${windowSize.toLocaleString()} bp\n`;
-    output += `Population: ${population}\n`;
     output += `Variants Found: ${variants.length}\n\n`;
 
-    output += `**Closest Variant to Query:**\n`;
+    const total = variantResult.paging_info?.totalNumberOfItems;
+    if (total && total > variants.length) {
+      output += 'Only the first ' + variants.length + ' of ' + total + ' variants are shown.\n';
+    }
+    output += `**Closest Variant on This Page:**\n`;
     output += `• **${closestVariant.variantId}**\n`;
     output += `  - Position: ${args.chr}:${closestVariant.pos.toLocaleString()}\n`;
     output += `  - Distance: ${minDistance.toLocaleString()} bp\n`;

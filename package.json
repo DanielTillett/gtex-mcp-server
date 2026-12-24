@@ -1,7 +1,7 @@
 {
   "name": "gtex-server",
   "version": "1.0.0",
-  "description": "GTEx Portal MCP Server - Comprehensive access to GTEx (Genotype-Tissue Expression) genomics data through 25 specialized tools for expression analysis, eQTL/sQTL analysis, and gene/variant lookups",
+  "description": "GTEx Portal MCP Server - Comprehensive access to GTEx (Genotype-Tissue Expression) genomics data through 23 tools for expression analysis, eQTL/sQTL analysis, and gene/variant lookups",
   "private": true,
   "type": "module",
   "bin": {
@@ -16,15 +16,16 @@
     "watch": "tsc --watch",
     "dev": "npm run build && node build/index.js",
     "inspector": "npx @modelcontextprotocol/inspector build/index.js",
-    "test": "npm run build && echo 'Testing GTEx server compilation and basic functionality...'"
+    "test": "npm run build && node --test",
+    "start": "node build/index.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "0.6.0",
-    "axios": "^1.11.0"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "axios": "^1.23.0"
   },
   "devDependencies": {
-    "@types/node": "^20.11.24",
-    "typescript": "^5.3.3"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   },
   "keywords": [
     "mcp",
@@ -38,5 +39,8 @@
     "genetics"
   ],
   "author": "Anonymous",
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=26.0.0"
+  }
 }
