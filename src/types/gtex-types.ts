@@ -236,7 +236,7 @@ export interface DynamicEQTLResult {
   maf: number;
   nes: number;
   pValue: number;
-  pValueThreshold: number;
+  pValueThreshold?: number | null;
   tStatistic: number;
   tissueSiteDetailId: string;
   variantId: string;

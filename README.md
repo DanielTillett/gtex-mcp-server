@@ -30,12 +30,12 @@ The GTEx Portal contains gene expression and regulatory data from 54 non-disease
 - `calculate_dynamic_eqtl` - Calculate a dynamic eQTL for one tissue
 - `get_multi_tissue_eqtls` - Get multi-tissue eQTL meta-analysis results
 - `get_sqtl_results` - List sQTL genes for a tissue
-- `analyze_ld_structure` - Summarise nearby variants without calculating linkage disequilibrium
+- `analyze_ld_structure` - Summarise nearby variants without calculating linkage disequilibrium. The central page covers up to 124 positions on either side of the query and reports its exact bounds.
 
 ### Reference/Dataset Tools (10 tools)
 - `search_genes` - Search for genes by symbol, name, or description
 - `get_gene_info` - Get detailed information about specific genes
-- `get_variants` - Get genetic variants in genomic regions
+- `get_variants` - Get genetic variants in a genomic region. Each call checks up to 250 consecutive positions. For longer intervals, use the next start coordinate shown in the response.
 - `get_tissue_info` - Get information about GTEx tissues and sample counts
 - `get_sample_info` - Get GTEx sample metadata and demographics
 - `get_subject_phenotypes` - Get subject phenotype data and demographics

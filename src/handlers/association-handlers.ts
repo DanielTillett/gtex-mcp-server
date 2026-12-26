@@ -3,7 +3,7 @@
  * Implements MCP tools for eQTL/sQTL and other genetic association analysis
  */
 
-import { GTExApiClient } from '../utils/api-client.js';
+import { GTExApiClient, positionPage, POSITION_PAGE_SIZE } from '../utils/api-client.js';
 
 export class AssociationHandlers {
   private apiClient: GTExApiClient;
@@ -366,19 +366,19 @@ export class AssociationHandlers {
     output += `Variant: **${eqtlResult.variantId}**\n`;
     output += `Tissue: **${tissueDisplayName}**\n\n`;
 
-    if (eqtlResult.error && eqtlResult.error !== 0) {
-      output += `⚠️ **Calculation Error:** Error code ${eqtlResult.error}\n\n`;
-    }
-
     output += `**Statistical Results:**\n`;
     output += `• p-value: ${eqtlResult.pValue.toExponential(2)}\n`;
     output += `• Normalized Effect Size (NES): ${eqtlResult.nes.toFixed(4)}\n`;
+    output += `• Reported error: ${eqtlResult.error.toPrecision(4)}\n`;
     output += `• t-statistic: ${eqtlResult.tStatistic.toFixed(4)}\n`;
     output += `• Minor Allele Frequency: ${(eqtlResult.maf * 100).toFixed(2)}%\n`;
-    output += `• p-value threshold: ${eqtlResult.pValueThreshold.toExponential(2)}\n`;
-
-    const isSignificant = eqtlResult.pValue < eqtlResult.pValueThreshold;
-    output += `• **Significance:** ${isSignificant ? '✅ Significant' : '❌ Not significant'}\n\n`;
+    if (eqtlResult.pValueThreshold == null) {
+      output += '• No p-value threshold supplied. Significance not assessed.\n\n';
+    } else {
+      output += `• p-value threshold: ${eqtlResult.pValueThreshold.toExponential(2)}\n`;
+      const isSignificant = eqtlResult.pValue < eqtlResult.pValueThreshold;
+      output += `• **Significance:** ${isSignificant ? '✅ Significant' : '❌ Not significant'}\n\n`;
+    }
 
     output += `**Genotype Distribution:**\n`;
     output += `• Homozygous reference: ${eqtlResult.homoRefCount} samples\n`;
@@ -621,16 +621,18 @@ export class AssociationHandlers {
       throw new Error('chr and position parameters are required for LD analysis');
     }
     
-    if (typeof args.position !== 'number') {
-      throw new Error('position parameter must be a number');
+    const requested = args.windowSize ?? 124;
+    if (!Number.isSafeInteger(requested) || requested < 0 || !Number.isSafeInteger(args.position) || args.position < 1) {
+      throw new Error('Expected a positive position and a non-negative window size');
     }
-
-    const windowSize = args.windowSize || 100000;
-    
-    // For LD analysis, we need to get variants in the region first
+    const windowSize = Math.min(requested, Math.floor((POSITION_PAGE_SIZE - 1) / 2));
+    const start = Math.max(1, args.position - windowSize);
+    const end = args.position + windowSize;
+    const coverage = `Coordinates checked: ${args.chr}:${start}-${end}` +
+      (windowSize < requested ? ' (central page only, outer positions not checked)' : '');
     const variantResult = await this.apiClient.getVariants({
       chromosome: args.chr,
-      pos: [Math.max(1, args.position - windowSize), args.position + windowSize],
+      pos: positionPage(start, end),
       datasetId: 'gtex_v8',
       page: 0,
       itemsPerPage: 100
@@ -651,7 +653,7 @@ export class AssociationHandlers {
       return {
         content: [{
           type: "text",
-          text: `No variants found in region ${args.chr}:${args.position - windowSize}-${args.position + windowSize}`
+          text: `No variants found on this page.\n${coverage}`
         }]
       };
     }
@@ -670,7 +672,7 @@ export class AssociationHandlers {
 
     let output = `**Nearby variants (no linkage disequilibrium calculated)**\n`;
     output += `Query Position: ${args.chr}:${args.position.toLocaleString()}\n`;
-    output += `Analysis Window: ±${windowSize.toLocaleString()} bp\n`;
+    output += `${coverage}\n`;
     output += `Variants Found: ${variants.length}\n\n`;
 
     const total = variantResult.paging_info?.totalNumberOfItems;
@@ -687,28 +689,13 @@ export class AssociationHandlers {
     }
     output += `  - MAF ≥1%: ${closestVariant.maf01 ? 'Yes' : 'No'}\n\n`;
 
-    // Group variants by distance from query
-    const distanceBins = {
-      '<1kb': variants.filter(v => Math.abs(v.pos - args.position) < 1000).length,
-      '1-10kb': variants.filter(v => Math.abs(v.pos - args.position) >= 1000 && Math.abs(v.pos - args.position) < 10000).length,
-      '10-50kb': variants.filter(v => Math.abs(v.pos - args.position) >= 10000 && Math.abs(v.pos - args.position) < 50000).length,
-      '50kb+': variants.filter(v => Math.abs(v.pos - args.position) >= 50000).length
-    };
-
-    output += `**Variant Density by Distance:**\n`;
-    Object.entries(distanceBins).forEach(([bin, count]) => {
-      output += `• ${bin}: ${count} variants\n`;
-    });
-
-    // Show nearby high-quality variants
     const nearbyVariants = variants
-      .filter(v => Math.abs(v.pos - args.position) <= 50000)
       .filter(v => v.maf01) // Only common variants
       .sort((a, b) => Math.abs(a.pos - args.position) - Math.abs(b.pos - args.position))
       .slice(0, 10);
 
     if (nearbyVariants.length > 0) {
-      output += `\n**Nearby Common Variants (MAF ≥1%, within 50kb):**\n`;
+      output += `\n**Common Variants on This Page (MAF ≥1%):**\n`;
       nearbyVariants.forEach((variant, index) => {
         const distance = Math.abs(variant.pos - args.position);
         output += `${(index + 1).toString().padStart(2)}. **${variant.variantId}**\n`;

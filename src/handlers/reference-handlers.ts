@@ -3,7 +3,7 @@
  * Implements MCP tools for gene/variant lookups, tissue info, and sample metadata
  */
 
-import { GTExApiClient } from '../utils/api-client.js';
+import { GTExApiClient, positionPage } from '../utils/api-client.js';
 
 export class ReferenceHandlers {
   private apiClient: GTExApiClient;
@@ -314,12 +314,16 @@ export class ReferenceHandlers {
       throw new Error('At least one of snpId, variantId, or chromosome must be provided');
     }
 
+    const positions = args.chromosome ? positionPage(args.start, args.end) : undefined;
+    const last = positions?.[positions.length - 1];
+    const coverage = last && last < args.end
+      ? `Checked ${args.chromosome}:${args.start}-${last} only. Continue at start=${last + 1}.\n` : '';
     const result = await this.apiClient.getVariants({
       snpId: args.snpId,
       variantId: args.variantId,
       datasetId: args.datasetId || 'gtex_v8',
       chromosome: args.chromosome,
-      pos: args.positions ? (Array.isArray(args.positions) ? args.positions : [args.positions]) : undefined,
+      pos: positions,
       page: args.page || 0,
       itemsPerPage: args.itemsPerPage || 250
     });
@@ -339,12 +343,12 @@ export class ReferenceHandlers {
       return {
         content: [{
           type: "text",
-          text: "No variants found matching the specified criteria."
+          text: coverage + "No variants found matching the specified criteria."
         }]
       };
     }
 
-    let output = `**Variant Information (${variants.length} variants)**\n`;
+    let output = coverage + `**Variant Information (${variants.length} variants)**\n`;
     output += `Dataset: ${variants[0]?.datasetId}\n\n`;
 
     variants.forEach((variant, index) => {
@@ -383,7 +387,7 @@ export class ReferenceHandlers {
   /**
    * Get GTEx service information
    */
-  async getServiceInfo(args: any) {
+  async getServiceInfo() {
     const result = await this.apiClient.getServiceInfo();
 
     if (result.error) {

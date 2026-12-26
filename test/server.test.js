@@ -40,3 +40,24 @@ test('validates symbols and rs IDs without converting outages to invalid results
   await assert.rejects(call('validate_variant_id', { variantId: 'outage' }), /500|Server Error/);
   await assert.rejects(call('search_genes', { query: 'malformed' }), /Invalid GTEx/);
 });
+
+test('treats numeric dynamic eQTL error as data and rejects error envelopes', async () => {
+  const args = { gencodeId: 'GENE', snpId: 'variant', tissueSiteDetailIds: ['Liver'] };
+  const result = await call('calculate_dynamic_eqtl', args);
+  assert.match(result, /Reported error: 0\.025/);
+  assert.doesNotMatch(result, /Calculation Error/);
+  assert.match(result, /Significance not assessed/);
+  await assert.rejects(call('calculate_dynamic_eqtl', { ...args, snpId: 'broken' }), /Invalid GTEx/);
+});
+
+test('queries interior positions and reports coverage on populated and empty pages', async () => {
+  const args = { chr: 'chr1', start: 100, end: 200 };
+  assert.match(await call('get_variants', args), /interior/);
+  assert.match(await call('get_variants', { ...args, end: 999 }), /Continue at start=350/);
+  assert.match(await call('get_variants', { ...args, start: 200, end: 999 }), /Continue at start=450/);
+  const nearby = await call('analyze_ld_structure', { chr: 'chr1', position: 150, windowSize: 100000 });
+  assert.match(nearby, /interior/);
+  assert.match(nearby, /outer positions not checked/);
+  assert.doesNotMatch(nearby, /Density by Distance|kb/i);
+  await assert.rejects(call('analyze_ld_structure', { chr: 'chr1', position: 150, windowSize: -1 }), /window size|minimum|>= 0/);
+});

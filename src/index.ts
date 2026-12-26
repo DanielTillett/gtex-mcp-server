@@ -314,7 +314,7 @@ function listTools(): { tools: Tool[] } {
       },
       {
         name: "analyze_ld_structure",
-        description: "Summarise nearby variants on the first page. Does not calculate linkage disequilibrium.",
+        description: "Summarise nearby variants on the central page (up to 124 bp either side). Does not calculate linkage disequilibrium.",
         inputSchema: {
           type: "object",
           properties: {
@@ -328,8 +328,9 @@ function listTools(): { tools: Tool[] } {
             },
             windowSize: {
               type: "integer",
-              description: "Window size around position (default: 100000)",
-              default: 100000
+              description: "Requested radius in bases. The central page checks up to 124 bases on each side.",
+              minimum: 0,
+              default: 124
             },
           },
           required: ["chr", "position"]
@@ -380,7 +381,7 @@ function listTools(): { tools: Tool[] } {
       },
       {
         name: "get_variants",
-        description: "Get genetic variants in a genomic region",
+        description: "Get variants from up to 250 consecutive positions, starting at start. Continue at the next coordinate shown for longer regions.",
         inputSchema: {
           type: "object",
           properties: {
@@ -601,7 +602,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       return await associationHandlers.calculateDynamicEQTL({
         geneId: args?.gencodeId,
         variantId: args?.snpId,
-        tissueId: (args?.tissueSiteDetailIds as string[])[0],
+        tissueId: (args?.tissueSiteDetailIds as string[] | undefined)?.[0],
         datasetId: args?.datasetId
       });
     }
@@ -646,7 +647,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
       return await referenceHandlers.getVariants({
         chromosome: args?.chr,
-        positions: args?.start && args?.end ? [args.start, args.end] : undefined,
+        start: args?.start,
+        end: args?.end,
         datasetId: args?.datasetId
       });
     }

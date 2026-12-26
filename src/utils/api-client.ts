@@ -37,6 +37,18 @@ import {
   GetSamplesParams
 } from '../types/gtex-types.js';
 
+// GTEx treats every pos value as an individual coordinate, not an interval.
+// Bound each query string and report any unqueried coordinates to the caller.
+export const POSITION_PAGE_SIZE = 250;
+
+export function positionPage(start: number, end: number) {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+    throw new Error('Expected positive positions in ascending order');
+  }
+  const length = Math.min(end - start + 1, POSITION_PAGE_SIZE);
+  return Array.from({ length }, (_, i) => start + i);
+}
+
 export class GTExApiClient {
   private readonly axiosInstance: AxiosInstance;
   private readonly baseURL = 'https://gtexportal.org/api/v2';
@@ -57,7 +69,16 @@ export class GTExApiClient {
       response => {
         const path = response.config.url?.split('?')[0];
         const body = response.data;
-        if (!body || typeof body !== 'object' || body.error) throw new Error('Invalid GTEx response');
+        if (!body || typeof body !== 'object') throw new Error('Invalid GTEx response');
+        // A dynamic eQTL's numeric error is part of the statistical result.
+        if (path === '/association/dyneqtl') {
+          const fields = ['error', 'pValue', 'nes', 'tStatistic', 'maf',
+            'homoRefCount', 'hetCount', 'homoAltCount'];
+          if (fields.some(key => !Number.isFinite(body[key])) || !body.gencodeId || !body.variantId ||
+              (body.pValueThreshold != null && !Number.isFinite(body.pValueThreshold))) {
+            throw new Error('Invalid GTEx dynamic eQTL response');
+          }
+        } else if (body.error) throw new Error('Invalid GTEx response');
         if (path === '/metadata/dataset') {
           if (!Array.isArray(body)) throw new Error('Invalid GTEx dataset list');
         } else if (path !== '/' && path !== '/association/dyneqtl' && path !== '/biobank/sample') {
