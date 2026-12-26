@@ -83,7 +83,7 @@ export class AssociationHandlers {
       const foldChanges = sortedGenes.map(g => Math.abs(g.log2AllelicFoldChange));
       
       output += `\n**Tissue Summary:**\n`;
-      output += `  • Total eGenes: ${genes.length}\n`;
+      output += `  • Returned eGenes: ${genes.length}\n`;
       output += `  • Most significant q-value: ${Math.min(...qValues).toExponential(2)}\n`;
       output += `  • Mean |fold change|: ${(foldChanges.reduce((sum, fc) => sum + fc, 0) / foldChanges.length).toFixed(3)}\n`;
       output += `  • Max |fold change|: ${Math.max(...foldChanges).toFixed(3)}\n\n`;
@@ -484,7 +484,7 @@ export class AssociationHandlers {
       // Tissue summary
       const qValues = sortedGenes.map(g => g.qValue);
       output += `\n**Tissue Summary:**\n`;
-      output += `  • Total sGenes: ${genes.length}\n`;
+      output += `  • Returned sGenes: ${genes.length}\n`;
       output += `  • Most significant q-value: ${Math.min(...qValues).toExponential(2)}\n`;
       output += `  • Mean phenotypes per gene: ${(genes.reduce((sum, g) => sum + g.nPhenotypes, 0) / genes.length).toFixed(1)}\n\n`;
     });

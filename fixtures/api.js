@@ -10,6 +10,17 @@ axios.defaults.adapter = async config => {
       paging_info: { page, numberOfPages: 2, totalNumberOfItems: 2 },
     } };
   }
+  if (url.startsWith('/dataset/tissueSiteDetail')) {
+    // Liver and Lung share GENE1, so their three counts cover only two distinct eGenes.
+    const eGenes = { Liver: ['GENE1'], Lung: ['GENE1', 'GENE2'], Spleen: ['GENE3', 'GENE4', 'GENE5', 'GENE6'] };
+    const ages = { count: 5, ageMin: 20, ageMax: 70, ageMean: 50 };
+    const samples = { totalCount: 10, female: ages, male: ages };
+    return { config, data: { data: Object.entries(eGenes).map(([id, genes]) => ({
+      tissueSiteDetailId: id, tissueSiteDetail: id, datasetId: 'gtex_v8',
+      hasEGenes: true, eGeneCount: genes.length, hasSGenes: id !== 'Spleen', sGeneCount: 1,
+      expressedGeneCount: 100, rnaSeqSampleSummary: samples, eqtlSampleSummary: samples,
+    })) } };
+  }
   if (url.startsWith('/association/dyneqtl?')) {
     if (url.includes('broken')) return { config, data: { error: 'failed' } };
     return { config, data: {

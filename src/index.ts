@@ -412,6 +412,12 @@ function listTools(): { tools: Tool[] } {
         inputSchema: {
           type: "object",
           properties: {
+            tissueIds: {
+              type: "array",
+              items: { type: "string", minLength: 1 },
+              minItems: 1,
+              description: "Optional list of tissue site detail IDs to include in the summary"
+            },
             datasetId: {
               type: "string",
               description: "GTEx dataset ID (default: gtex_v8)",
@@ -652,6 +658,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
     if (name === "get_tissue_info") {
       return await referenceHandlers.getTissueInfo({
+        tissueIds: args?.tissueIds,
         datasetId: args?.datasetId
       });
     }

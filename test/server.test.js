@@ -71,3 +71,25 @@ test('collects all transcript pages and rejects unsupported biotype filters', as
     ...args, transcriptType: 'protein_coding',
   }), /Omit transcriptType/);
 });
+
+test('separates selected from available tissues and labels summed gene counts', async () => {
+  assert.match(await call('get_tissue_info', {}), /Selected tissues: 3\nAvailable tissues: 3\n/);
+  const select = tissueIds => call('get_tissue_info', { tissueIds });
+  const pair = await select(['Lung', 'Liver']);
+  assert.match(pair, /Selected tissues: 2\nAvailable tissues: 3\n/);
+  assert.match(pair, /eGene–tissue count: 3 \(sum across selected tissues, not distinct genes\)/);
+  assert.match(pair, /sGene–tissue count: 2 \(sum across selected tissues, not distinct genes\)/);
+  assert.doesNotMatch(pair, /Total (tissues|[es]Genes)/);
+  const single = await select(['Lung']);
+  assert.match(single, /Selected tissues: 1\nAvailable tissues: 3\n/);
+  assert.doesNotMatch(single, /Summary/);
+});
+
+test('reports unknown tissue IDs and rejects a selection with no matches', async () => {
+  const mixed = await call('get_tissue_info', { tissueIds: ['Lung', 'UnknownA', 'UnknownB'] });
+  assert.match(mixed, /Selected tissues: 1\nAvailable tissues: 3/);
+  assert.match(mixed, /Unmatched tissue IDs: UnknownA, UnknownB/);
+  assert.match(mixed, /Lung/);
+  await assert.rejects(call('get_tissue_info', { tissueIds: ['UnknownA'] }),
+    /No tissues found matching: UnknownA/);
+});

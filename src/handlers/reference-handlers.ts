@@ -541,32 +541,29 @@ export class ReferenceHandlers {
     }
 
     const tissues = result.data || [];
-    if (tissues.length === 0) {
-      return {
-        content: [{
-          type: "text",
-          text: "No tissue information available."
-        }]
-      };
-    }
-
-    let output = `**GTEx Tissue Information**\n`;
-    output += `Dataset: ${tissues[0]?.datasetId}\n`;
-    output += `Total tissues: ${tissues.length}\n\n`;
-
-    // Filter tissues if specific ones requested
-    let displayTissues = tissues;
-    if (args.tissueIds && Array.isArray(args.tissueIds)) {
-      displayTissues = tissues.filter(t => args.tissueIds.includes(t.tissueSiteDetailId));
-      if (displayTissues.length === 0) {
+    const requested = new Set<string>(args.tissueIds ?? []);
+    const displayTissues = requested.size
+      ? tissues.filter(t => requested.has(t.tissueSiteDetailId))
+      : tissues;
+    if (!displayTissues.length) {
+      if (requested.size) {
         return {
-          content: [{
-            type: "text",
-            text: `No tissues found matching: ${args.tissueIds.join(', ')}`
-          }]
+          content: [{ type: "text", text: `No tissues found matching: ${[...requested].join(', ')}` }],
+          isError: true
         };
       }
+      return { content: [{ type: "text", text: "No tissue information available." }] };
     }
+
+    const matched = new Set(displayTissues.map(t => t.tissueSiteDetailId));
+    const unmatched = [...requested].filter(id => !matched.has(id));
+    const selectedTissueCount = displayTissues.length;
+    let output = `**GTEx Tissue Information**\n`;
+    output += `Dataset: ${tissues[0]?.datasetId}\n`;
+    output += `Selected tissues: ${selectedTissueCount}\n`;
+    output += `Available tissues: ${tissues.length}\n`;
+    if (unmatched.length) output += `Unmatched tissue IDs: ${unmatched.join(', ')}\n`;
+    output += '\n';
 
     // Sort by tissue name
     const sortedTissues = displayTissues.sort((a, b) => a.tissueSiteDetail.localeCompare(b.tissueSiteDetail));
@@ -628,16 +625,17 @@ export class ReferenceHandlers {
       }
     });
 
-    if (displayTissues.length > 1) {
+    if (selectedTissueCount > 1) {
       // Summary statistics
       const totalSamples = displayTissues.reduce((sum, t) => sum + t.rnaSeqSampleSummary.totalCount, 0);
-      const totalEGenes = displayTissues.reduce((sum, t) => sum + (t.hasEGenes ? t.eGeneCount : 0), 0);
-      const totalSGenes = displayTissues.reduce((sum, t) => sum + (t.hasSGenes ? t.sGeneCount : 0), 0);
+      // The provider gives a count per tissue, so a gene found in several tissues is counted in each.
+      const summedTissueEGeneCounts = displayTissues.reduce((sum, t) => sum + (t.hasEGenes ? t.eGeneCount : 0), 0);
+      const summedTissueSGeneCounts = displayTissues.reduce((sum, t) => sum + (t.hasSGenes ? t.sGeneCount : 0), 0);
 
       output += `\n**Summary:**\n`;
       output += `  • Total RNA-seq samples: ${totalSamples.toLocaleString()}\n`;
-      output += `  • Total eGenes: ${totalEGenes.toLocaleString()}\n`;
-      output += `  • Total sGenes: ${totalSGenes.toLocaleString()}\n`;
+      output += `  • eGene–tissue count: ${summedTissueEGeneCounts.toLocaleString()} (sum across selected tissues, not distinct genes)\n`;
+      output += `  • sGene–tissue count: ${summedTissueSGeneCounts.toLocaleString()} (sum across selected tissues, not distinct genes)\n`;
       output += `  • Tissues with eQTL data: ${displayTissues.filter(t => t.hasEGenes).length}\n`;
       output += `  • Tissues with sQTL data: ${displayTissues.filter(t => t.hasSGenes).length}\n`;
     }
