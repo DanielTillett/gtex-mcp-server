@@ -228,14 +228,15 @@ export class GTExApiClient {
   async getTranscripts(
     gencodeId: string,
     gencodeVersion: string = 'v26',
-    genomeBuild: string = 'GRCh38/hg38'
+    genomeBuild: string = 'GRCh38/hg38',
+    page = 0
   ): Promise<GTExApiResponse<Transcript[]>> {
     try {
       const queryParams = this.buildQueryParams({
         gencodeId,
         gencodeVersion,
         genomeBuild,
-        page: 0,
+        page,
         itemsPerPage: 250
       });
       const response = await this.axiosInstance.get(`/reference/transcript?${queryParams}`);

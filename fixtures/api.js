@@ -2,6 +2,14 @@ import axios from 'axios';
 
 axios.defaults.adapter = async config => {
   const { url } = config;
+  if (url.startsWith('/reference/transcript?')) {
+    const page = Number(new URL(url, 'https://example.org').searchParams.get('page'));
+    return { config, data: {
+      data: [{ transcriptId: 'T' + page, geneSymbol: 'Example', featureType: 'transcript',
+        start: 10, end: 20, chromosome: '1', strand: '+', source: 'test' }],
+      paging_info: { page, numberOfPages: 2, totalNumberOfItems: 2 },
+    } };
+  }
   if (url.startsWith('/association/dyneqtl?')) {
     if (url.includes('broken')) return { config, data: { error: 'failed' } };
     return { config, data: {

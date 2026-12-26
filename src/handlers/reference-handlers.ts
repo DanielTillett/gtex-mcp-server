@@ -166,23 +166,31 @@ export class ReferenceHandlers {
       throw new Error('geneId parameter is required and must be a GENCODE gene ID');
     }
 
-    const result = await this.apiClient.getTranscripts(
-      args.geneId,
-      args.gencodeVersion || 'v26',
-      args.genomeBuild || 'GRCh38/hg38'
-    );
-
-    if (result.error) {
-      return {
-        content: [{
-          type: "text",
-          text: `Error retrieving transcripts: ${result.error}`
-        }],
-        isError: true
-      };
+    const transcripts = [];
+    let expectedTotal: number | undefined;
+    for (let page = 0; ; page++) {
+      const result = await this.apiClient.getTranscripts(
+        args.geneId,
+        args.gencodeVersion || 'v26',
+        args.genomeBuild || 'GRCh38/hg38',
+        page
+      );
+      if (result.error || !result.data) throw new Error(result.error || 'Missing GTEx transcript data');
+      const paging = result.paging_info;
+      if (paging && (paging.page !== page || !Number.isInteger(paging.numberOfPages) ||
+          paging.numberOfPages > 100 || (expectedTotal !== undefined && paging.totalNumberOfItems !== expectedTotal))) {
+        throw new Error('Inconsistent or excessive GTEx transcript pagination');
+      }
+      transcripts.push(...result.data);
+      if (!paging || page + 1 >= paging.numberOfPages) {
+        if ((paging || expectedTotal !== undefined) && transcripts.length !== paging?.totalNumberOfItems) {
+          throw new Error('Incomplete GTEx transcript page');
+        }
+        break;
+      }
+      if (!result.data.length) throw new Error('Empty intermediate GTEx transcript page');
+      expectedTotal = paging.totalNumberOfItems;
     }
-
-    const transcripts = result.data || [];
     if (transcripts.length === 0) {
       return {
         content: [{

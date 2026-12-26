@@ -40,6 +40,8 @@ Select `get_tissue_info` in your MCP client. Pass this JSON as the tool argument
 
 Set `GTEX_MCP_SERVER_PATH` in BioClaw’s `.env` to the absolute path of this checkout. Run `npm run test:genomics` from BioClaw to check the [whole suite](https://github.com/DanielTillett/bioclaw/blob/main/docs/servers.md). Prepare the other servers in the suite first.
 
+`search_transcripts` returns the available transcripts across pages. GTEx supplies a feature label, not a transcript biotype. Omit `transcriptType`, which older releases accepted but ignored.
+
 ## Operation reference
 
 The server exposes 23 tools and 23 operations.

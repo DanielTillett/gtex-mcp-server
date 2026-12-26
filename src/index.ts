@@ -507,11 +507,6 @@ function listTools(): { tools: Tool[] } {
               type: "string",
               description: "GENCODE gene ID (e.g., ENSG00000223972.5)"
             },
-            transcriptType: {
-              type: "string",
-              description: "Transcript type filter (optional)",
-              enum: ["protein_coding", "lncRNA", "pseudogene", "miRNA"]
-            }
           },
           required: ["gencodeId"]
         }
@@ -534,6 +529,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   try {
+    if (name === 'search_transcripts' && args?.transcriptType !== undefined) {
+      throw new Error('GTEx does not report transcript biotypes. Omit transcriptType.');
+    }
     const check = validators.get(name)?.(args ?? {});
     if (check && !check.valid) throw new Error(check.errorMessage);
     // Expression Analysis Tools

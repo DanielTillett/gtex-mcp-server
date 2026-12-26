@@ -61,3 +61,13 @@ test('queries interior positions and reports coverage on populated and empty pag
   assert.doesNotMatch(nearby, /Density by Distance|kb/i);
   await assert.rejects(call('analyze_ld_structure', { chr: 'chr1', position: 150, windowSize: -1 }), /window size|minimum|>= 0/);
 });
+
+test('collects all transcript pages and rejects unsupported biotype filters', async () => {
+  const args = { gencodeId: 'ENSG00000141510.16' };
+  const result = await call('search_transcripts', args);
+  assert.match(result, /Total transcripts: 2/);
+  assert.match(result, /T1/);
+  await assert.rejects(call('search_transcripts', {
+    ...args, transcriptType: 'protein_coding',
+  }), /Omit transcriptType/);
+});
