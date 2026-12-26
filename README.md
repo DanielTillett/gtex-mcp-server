@@ -1,19 +1,78 @@
-![Logo](logo.png)
-# Unofficial GTEx Portal MCP Server
+# Unofficial GTEx MCP server
 
-A comprehensive Model Context Protocol (MCP) server providing access to the GTEx (Genotype-Tissue Expression) Portal API. This server enables AI assistants to query and analyze genomics data from the GTEx project through **23 tools** across three categories.
+Read tissue metadata and compare reported gene expression across tissues.
 
-**Developed by [Augmented Nature](https://augmentednature.ai)**
+Use the tissue IDs that the server returns. Keep the dataset version and expression units with the result.
 
-## Overview
+## Connect a client
 
-The GTEx Portal contains gene expression and regulatory data from 54 non-diseased tissue sites across nearly 1000 individuals. This MCP server provides structured access to:
+Use Node.js 26 or later. Run these commands in the repository directory.
 
-- **Expression Analysis**: Gene expression patterns and tissue specificity (7 tools)
-- **Association Analysis**: eQTL/sQTL analysis and genetic associations (6 tools)
-- **Reference/Dataset**: Gene/variant lookups and metadata (10 tools)
+```sh
+npm ci
+npm test
+```
 
-## 🧬 Available tools
+Replace `/absolute/path/to` with the directory that contains your checkout. Add this entry to your client’s Model Context Protocol (MCP) configuration. The client starts the server over standard input and output.
+
+```json
+{
+  "mcpServers": {
+    "gtex": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/gtex-mcp-server/build/index.js"
+      ]
+    }
+  }
+}
+```
+
+## Try a request
+
+Select `get_tissue_info` in your MCP client. Pass this JSON as the tool arguments.
+
+```json
+{}
+```
+
+## Use with BioClaw
+
+Set `GTEX_MCP_SERVER_PATH` in BioClaw’s `.env` to the absolute path of this checkout. Run `npm run test:genomics` from BioClaw to check the [whole suite](https://github.com/DanielTillett/bioclaw/blob/main/docs/servers.md). Prepare the other servers in the suite first.
+
+## Operation reference
+
+The server exposes 23 tools and 23 operations.
+
+These tools take arguments directly. Use `tools/list` for the full schema. A dash means that the schema has no required fields.
+
+| Tool | Required fields |
+| --- | --- |
+| `get_gene_expression` | `gencodeId` |
+| `get_median_gene_expression` | `gencodeId` |
+| `get_top_expressed_genes` | `tissueSiteDetailId` |
+| `get_tissue_specific_genes` | `tissueSiteDetailId` |
+| `get_clustered_expression` | `gencodeIds` |
+| `calculate_expression_correlation` | `gencodeIds` |
+| `get_differential_expression` | `gencodeId`, `comparisonGroups` |
+| `get_eqtl_genes` | `tissueSiteDetailId` |
+| `get_single_tissue_eqtls` | `gencodeId`, `tissueSiteDetailId` |
+| `calculate_dynamic_eqtl` | `gencodeId`, `snpId`, `tissueSiteDetailIds` |
+| `get_multi_tissue_eqtls` | `gencodeId` |
+| `get_sqtl_results` | `tissueSiteDetailId` |
+| `analyze_ld_structure` | `chr`, `position` |
+| `search_genes` | `query` |
+| `get_gene_info` | — |
+| `get_variants` | `chr`, `start`, `end` |
+| `get_tissue_info` | — |
+| `get_sample_info` | — |
+| `get_subject_phenotypes` | — |
+| `validate_gene_id` | `geneId` |
+| `validate_variant_id` | `variantId` |
+| `get_dataset_info` | — |
+| `search_transcripts` | `gencodeId` |
+
+## Available tools
 
 ### Expression Analysis Tools (7 tools)
 - `get_gene_expression` - Get gene expression data across tissues for specific genes
@@ -44,56 +103,7 @@ The GTEx Portal contains gene expression and regulatory data from 54 non-disease
 - `get_dataset_info` - Get information about available GTEx datasets
 - `search_transcripts` - Search for gene transcripts and isoforms
 
-## 🚀 Installation
-
-1. Clone or download the server files
-2. Install dependencies:
-```bash
-cd gtex-mcp-server
-npm install
-```
-
-3. Build the server:
-```bash
-npm run build
-```
-
-## Usage
-
-### Running the Server
-
-Start the server for testing:
-```bash
-npm run dev
-```
-
-Use the MCP inspector for development:
-```bash
-npm run inspector
-```
-
-### Integrating with Claude Desktop
-
-Add the server to your Claude Desktop configuration file:
-
-**On macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-
-**On Windows**: `%APPDATA%/Claude/claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "gtex-server": {
-      "command": "node",
-      "args": ["/path/to/gtex-server/build/index.js"]
-    }
-  }
-}
-```
-
-Replace `/path/to/gtex-server` with the actual path to your server installation.
-
-## 📊 Example Usage
+## Examples
 
 ### Search for Genes
 ```
@@ -120,17 +130,17 @@ List the first page of eQTL genes for Whole_Blood
 Calculate expression correlation between BRCA1 and BRCA2 across tissues
 ```
 
-## 🔬 Scientific Applications
+## Research applications
 
 This server enables comprehensive genomics research including:
 
 - **Tissue Expression Profiling**: Identify genes with tissue-specific or tissue-enriched expression
 - **Co-expression Analysis**: Find genes with correlated expression patterns
-- **eQTL Mapping**: Discover expression quantitative trait loci and regulatory variants  
+- **eQTL Mapping**: Discover expression quantitative trait loci and regulatory variants
 - **Comparative Genomics**: Compare expression across different tissue types
 - **Variant Analysis**: Explore genetic variation and its impact on gene expression
 
-## 🗄️ API Data Source
+## Data source
 
 This server connects to the GTEx Portal API v2:
 - **Base URL**: https://gtexportal.org/api/v2/
@@ -138,13 +148,13 @@ This server connects to the GTEx Portal API v2:
 - **Data**: GTEx v8 dataset (15,201 RNA-Seq samples from 54 tissues, 948 donors)
 - **Genome Build**: GRCh38/hg38
 
-## 📋 Data Types and Formats
+## Data types and formats
 
 ### Gene Identifiers
 - **GENCODE IDs**: e.g., `ENSG00000012048.20` (BRCA1)
 - **Gene Symbols**: e.g., `BRCA1`, `TP53`, `INSR`
 
-### Tissue Identifiers  
+### Tissue Identifiers
 - **Tissue Site Detail IDs**: e.g., `Muscle_Skeletal`, `Brain_Cortex`, `Heart_Left_Ventricle`
 - Use `get_tissue_info` tool to see all 54 available tissues
 
@@ -158,56 +168,7 @@ This server connects to the GTEx Portal API v2:
 - **Statistics**: Mean, median, standard deviation across samples
 - **Detection**: Percentage of samples with detectable expression
 
-## ⚡ Performance & Reliability
-
-- **Error Handling**: Comprehensive validation and graceful error recovery
-- **Rate Limiting**: Automatic handling of API rate limits
-- **Timeouts**: 30-second timeouts with retry logic
-- **Caching**: Intelligent caching to improve response times
-- **Pagination**: Automatic handling of large result sets
-- **Validation**: Input parameter validation and normalization
-
-## 🛠️ Development
-
-### Project Structure
-```
-gtex-server/
-├── src/
-│   ├── index.ts                      # Main MCP server with tool registration
-│   ├── types/gtex-types.ts          # Complete TypeScript type definitions
-│   ├── utils/api-client.ts          # GTEx API client with comprehensive methods
-│   └── handlers/
-│       ├── expression-handlers.ts    # 7 expression analysis tools
-│       ├── association-handlers.ts   # 6 eQTL/sQTL analysis tools  
-│       └── reference-handlers.ts     # 10 reference/lookup tools
-├── build/                           # Compiled JavaScript output
-├── package.json                     # Dependencies and build scripts
-└── tsconfig.json                    # TypeScript configuration
-```
-
-### Development Commands
-```bash
-# Build the project
-npm run build
-
-# Run in development mode with auto-reload
-npm run dev
-
-# Watch for changes during development
-npm run watch
-
-```
-
-### Technical Implementation
-
-- **Language**: TypeScript with ES modules
-- **Framework**: Model Context Protocol SDK v1
-- **Architecture**: Modular design with separate handler classes
-- **API Client**: Axios with comprehensive error handling
-- **Data Processing**: Statistical analysis and data formatting
-- **Type Safety**: Complete type definitions for all GTEx API responses
-
-## 📚 References
+## References
 
 - [GTEx Portal](https://gtexportal.org/) - Main GTEx data portal
 - [GTEx API Documentation](https://gtexportal.org/api/v2/redoc) - Complete API reference
@@ -219,14 +180,10 @@ npm run watch
 
 This release omits the earlier simulated Gene Ontology annotations and approximate coordinate offsets. Neither represented a database result. The nearby variant report describes distance and density only and does not calculate linkage disequilibrium.
 
-## 📄 License
+## License
 
 MIT License - Feel free to use, modify, and distribute for research and commercial applications.
 
 ---
 
 *This server bridges the GTEx Portal's extensive genomics database with the Model Context Protocol, enabling powerful genomics analysis through AI assistants.*
-
-## Local checks
-
-Use Node.js 26 or later. Run `npm ci` and `npm test` to build the server and run offline tests over MCP stdio. Run `npm start` to start the server.
